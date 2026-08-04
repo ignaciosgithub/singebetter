@@ -51,3 +51,16 @@ target_link_libraries(SingeBetter
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+# Offline command-line processor (analyse -> correct -> render).
+juce_add_console_app(svbcli PRODUCT_NAME "svbcli")
+target_sources(svbcli PRIVATE src/cli/Main.cpp)
+target_compile_definitions(svbcli PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+)
+target_link_libraries(svbcli PRIVATE
+    juce::juce_audio_formats
+    juce::juce_dsp
+    juce::juce_recommended_config_flags
+)

@@ -35,7 +35,8 @@ namespace offline
         double sampleRate = 44100.0;
     };
 
-    inline Analysis analyse (const juce::AudioBuffer<float>& clip, double sampleRate)
+    inline Analysis analyse (const juce::AudioBuffer<float>& clip, double sampleRate,
+                             float yinThreshold = 0.15f)
     {
         Analysis result;
         result.sampleRate = sampleRate;
@@ -58,6 +59,7 @@ namespace offline
         }
 
         PitchDetector detector;
+        detector.threshold = yinThreshold;
         detector.prepare (sampleRate, window);
 
         for (int start = 0; start + window <= numSamples; start += hop)
