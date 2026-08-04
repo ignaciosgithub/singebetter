@@ -3,6 +3,7 @@
 #include "../offline/NoteAnalyzer.h"
 #include "../offline/ClipRenderer.h"
 #include "../dsp/ToneChain.h"
+#include "../dsp/LoudnessGuard.h"
 
 // Offline command-line SVB processor:
 //   svbcli input.wav output.wav [snapStrength=1.0] [driftFlatten=0.35] [yinThreshold=0.15]
@@ -70,6 +71,10 @@ int main (int argc, char* argv[])
         for (int ch = 0; ch < rendered.getNumChannels(); ++ch)
             rendered.copyFrom (ch, pos, blockBuffer, ch, 0, len);
     }
+
+    // Clamp any loudness overshoot back to the source's local level and
+    // hard-clip at the source peak.
+    loudness::matchToSource (rendered, clip, sampleRate);
 
     outFile.deleteFile();
     juce::WavAudioFormat wav;

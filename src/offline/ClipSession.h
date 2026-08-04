@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "NoteAnalyzer.h"
 #include "ClipRenderer.h"
+#include "../dsp/LoudnessGuard.h"
 
 // Owns the captured clip, its analysis, the rendered result and preview
 // playback state for the Melodyne-style editor. Capture and preview run on
@@ -93,6 +94,7 @@ namespace offline
         {
             previewing.store (false);
             renderedBuffer = render (clipCopy, analysis, globalStrength);
+            loudness::matchToSource (renderedBuffer, clipCopy, sampleRate);
         }
 
         void startPreview()
