@@ -9,9 +9,21 @@
 // runs the audio through the time-domain shifter.
 namespace offline
 {
+    // Optional expressive phrasing applied per note: a pitch scoop rising
+    // into the note onset and a slight downward fall at the note release.
+    // Style-inspired contour shaping (alt-rock delivery), fully parametric.
+    struct Phrasing
+    {
+        float onsetScoopCents = 0.0f;  // start this far below, glide up
+        float endFallCents = 0.0f;     // drop this far by the note end
+        float onsetTimeMs = 90.0f;
+        float fallTimeMs = 80.0f;
+    };
+
     inline juce::AudioBuffer<float> render (const juce::AudioBuffer<float>& clip,
                                             const Analysis& analysis,
-                                            float globalStrength /* 0..1 snap-to-note-centre */)
+                                            float globalStrength /* 0..1 snap-to-note-centre */,
+                                            const Phrasing* phrasing = nullptr)
     {
         const int numSamples = clip.getNumSamples();
         const int numChannels = clip.getNumChannels();
@@ -41,6 +53,21 @@ namespace offline
                                    + (double) note.driftFlatten * (note.midi - frame.midi);
                 corrected += (double) globalStrength * (std::round (note.midi) - note.midi);
                 corrected += (double) note.userOffsetSemis;
+
+                if (phrasing != nullptr)
+                {
+                    const double t = (frame.startSample - noteStart) / analysis.sampleRate;
+                    const double noteDur = (noteEnd - noteStart) / analysis.sampleRate;
+                    const double onsetT = phrasing->onsetTimeMs * 0.001;
+                    const double fallT = phrasing->fallTimeMs * 0.001;
+
+                    if (t < onsetT && noteDur > onsetT * 1.5)
+                        corrected -= (phrasing->onsetScoopCents / 100.0) * (1.0 - t / onsetT);
+
+                    const double fromEnd = noteDur - t;
+                    if (fromEnd < fallT && noteDur > fallT * 2.0)
+                        corrected -= (phrasing->endFallCents / 100.0) * (1.0 - fromEnd / fallT);
+                }
 
                 const float r = (float) (scales::midiToFrequency (corrected)
                                          / scales::midiToFrequency (frame.midi));

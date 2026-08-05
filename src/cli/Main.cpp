@@ -6,7 +6,9 @@
 #include "../dsp/LoudnessGuard.h"
 
 // Offline command-line SVB processor:
-//   svbcli input.wav output.wav [snapStrength=1.0] [driftFlatten=0.35] [yinThreshold=0.15]
+//   svbcli input.wav output.wav [snapStrength=1.0] [driftFlatten=0.35] [yinThreshold=0.15] [style]
+// style: "altrock" enables expressive phrasing (onset scoops, end-of-note
+// falls, nasal presence lift).
 // Runs the clip-editor pipeline (analyse -> per-note correction -> render)
 // followed by the tone enhancement chain.
 int main (int argc, char* argv[])
@@ -22,6 +24,7 @@ int main (int argc, char* argv[])
     const float snapStrength = argc > 3 ? (float) atof (argv[3]) : 1.0f;
     const float driftFlatten = argc > 4 ? (float) atof (argv[4]) : 0.35f;
     const float yinThreshold = argc > 5 ? (float) atof (argv[5]) : 0.15f;
+    const juce::String style = argc > 6 ? juce::String (argv[6]) : juce::String();
 
     juce::AudioFormatManager manager;
     manager.registerBasicFormats();
@@ -48,7 +51,17 @@ int main (int argc, char* argv[])
     for (auto& note : analysis.notes)
         note.driftFlatten = driftFlatten;
 
-    auto rendered = offline::render (clip, analysis, snapStrength);
+    offline::Phrasing phrasing;
+    const bool styled = style.isNotEmpty() && style != "none";
+    if (styled)
+    {
+        phrasing.onsetScoopCents = 70.0f;
+        phrasing.endFallCents = 35.0f;
+        std::cout << "Phrasing style: " << style << "\n";
+    }
+
+    auto rendered = offline::render (clip, analysis, snapStrength,
+                                     styled ? &phrasing : nullptr);
 
     // Tone enhancement.
     ToneChain tone;
@@ -72,7 +85,20 @@ int main (int argc, char* argv[])
             rendered.copyFrom (ch, pos, blockBuffer, ch, 0, len);
     }
 
-    // Clamp any loudness overshoot back to the source's local level and
+    if (styled)
+    {
+        // Nasal presence lift (~1.1 kHz) characteristic of alt-rock vocals.
+        juce::dsp::ProcessorDuplicator<juce::dsp::IIR::Filter<float>,
+                                       juce::dsp::IIR::Coefficients<float>> nasal;
+        nasal.prepare (spec);
+        *nasal.state = *juce::dsp::IIR::Coefficients<float>::makePeakFilter (
+            sampleRate, 1100.0f, 1.0f, juce::Decibels::decibelsToGain (2.5f));
+        juce::dsp::AudioBlock<float> block (rendered);
+        juce::dsp::ProcessContextReplacing<float> context (block);
+        nasal.process (context);
+    }
+
+    // Transplant the source's loudness envelope onto the output and
     // hard-clip at the source peak.
     loudness::matchToSource (rendered, clip, sampleRate);
 
